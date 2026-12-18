@@ -1,5 +1,4 @@
-﻿
-#include "storage.hpp"
+﻿#include "storage.hpp"
 #include <map>
 #include <vector>
 #include <fstream>
@@ -130,37 +129,84 @@ void recover() {
         days[kv.first] = a;
     }
 
-    std::ifstream in("raw.csv");
-    std::string line;
-    bool first = true;
-    while (std::getline(in, line)) {
-        if (first) { first = false; continue; }
-        auto pos = line.find(',');
-        if (pos == std::string::npos) continue;
-        long long t = 0;
-        double v = 0;
-        try {
-            t = std::stoll(line.substr(0, pos));
-            v = std::stod(line.substr(pos + 1));
-        } catch (...) {
-            continue;
+    std::map<long long, std::pair<long long, double>> raw_hours;
+    std::vector<std::pair<long long, double>> raw_rows;
+
+    {
+        std::ifstream in("raw.csv");
+        std::string line;
+        bool first = true;
+        while (std::getline(in, line)) {
+            if (first) { first = false; continue; }
+            auto pos = line.find(',');
+            if (pos == std::string::npos) continue;
+            long long t = 0;
+            double v = 0;
+            try {
+                t = std::stoll(line.substr(0, pos));
+                v = std::stod(line.substr(pos + 1));
+            } catch (...) {
+                continue;
+            }
+            long long hour = (t / 3600) * 3600;
+            long long day  = (t / 86400) * 86400;
+            raw_rows.push_back({t, v});
+            if (hourly_done.find(hour) == hourly_done.end()) {
+                auto& h = raw_hours[hour];
+                if (h.first == 0) h = {0, 0.0};
+                h.first += 1;
+                h.second += v;
+            }
+            (void)day;
         }
+    }
+
+    for (auto& kv : raw_hours) {
+        Aggregate a;
+        a.count = kv.second.first;
+        a.sum = kv.second.second;
+        if (hours.find(kv.first) == hours.end())
+            hours[kv.first] = a;
+    }
+
+    for (auto& row : raw_rows) {
+        long long t = row.first;
+        double v = row.second;
+        long long day = (t / 86400) * 86400;
+        if (daily_done.find(day) != daily_done.end()) continue;
+
+        if (days.find(day) == days.end()) {
+            days[day] = Aggregate{};
+        }
+    }
+
+    for (auto& hk : hourly_done) {
+        long long day = (hk.first / 86400) * 86400;
+        if (daily_done.find(day) == daily_done.end()) {
+            days[day].count += hk.second.first;
+            days[day].sum += hk.second.first * hk.second.second;
+        }
+    }
+
+    for (auto& row : raw_rows) {
+        long long t = row.first;
+        double v = row.second;
         long long hour = (t / 3600) * 3600;
         long long day  = (t / 86400) * 86400;
-
-        if (hours.find(hour) == hours.end() && hourly_done.find(hour) == hourly_done.end()) {
-            hours[hour].add(v);
-        }
-        if (days.find(day) == days.end() && daily_done.find(day) == daily_done.end()) {
-            days[day].add(v);
-        }
+        if (daily_done.find(day) != daily_done.end()) continue;
+        if (hourly_done.find(hour) != hourly_done.end()) continue;
+        days[day].add(v);
     }
 }
 
 static long long month_ago_utc(long long now) {
     std::time_t tt = (std::time_t)now;
     std::tm tm{};
+#ifdef _WIN32
     gmtime_s(&tm, &tt);
+#else
+    gmtime_r(&tt, &tm);
+#endif
     int y = tm.tm_year + 1900;
     int m = tm.tm_mon;
     int d = tm.tm_mday;
@@ -175,19 +221,31 @@ static long long month_ago_utc(long long now) {
     tm.tm_hour = 0;
     tm.tm_min = 0;
     tm.tm_sec = 0;
+#ifdef _WIN32
     return (long long)_mkgmtime(&tm);
+#else
+    return (long long)timegm(&tm);
+#endif
 }
 
 static long long year_start_utc(long long now) {
     std::time_t tt = (std::time_t)now;
     std::tm tm{};
+#ifdef _WIN32
     gmtime_s(&tm, &tt);
+#else
+    gmtime_r(&tt, &tm);
+#endif
     tm.tm_mon = 0;
     tm.tm_mday = 1;
     tm.tm_hour = 0;
     tm.tm_min = 0;
     tm.tm_sec = 0;
+#ifdef _WIN32
     return (long long)_mkgmtime(&tm);
+#else
+    return (long long)timegm(&tm);
+#endif
 }
 
 static void rewrite_filtered(const char* file, long long min_key) {
