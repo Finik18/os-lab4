@@ -22,3 +22,9 @@
 ```powershell
 g++ -std=c++17 main.cpp serial.cpp storage.cpp -o logger.exe
 g++ -std=c++17 simulator.cpp serial.cpp -o simulator.exe
+
+### Linux (g++)
+
+```bash
+g++ -std=c++17 main.cpp serial.cpp storage.cpp -o logger
+g++ -std=c++17 simulator.cpp serial.cpp -o simulator
