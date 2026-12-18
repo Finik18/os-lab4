@@ -1,0 +1,9 @@
+@'
+*.exe
+*.o
+*.obj
+*.tmp
+raw.csv
+hourly.csv
+daily.csv
+'@ | Out-File -Encoding utf8 .gitignore
